@@ -1,98 +1,109 @@
-# DocPilot
+# Overview
 
-DocPilot writes your README for you and lets you actually review it before it touches your repo.
+**DocPilot** is an AI‑powered tool that automatically generates a high‑quality `README.md` for a GitHub repository. It inspects the codebase, selects the most relevant files, drafts a README with a large language model, and lets you review or refine the draft before it is opened as a pull request.
 
-Point it at a GitHub repository and it inspects the codebase, figures out which files actually matter for documentation, drafts a README with an LLM, and hands the draft back for you to approve or send back with feedback. Once you're happy with it, DocPilot can open a pull request with the result.
+The workflow is fully containerised and consists of a FastAPI backend, a React/Vite frontend, and a Redis cache for session state.
 
+---
 
-## How it works
-
-```mermaid
-flowchart TD
-	A[Sign in with GitHub] --> B[Enter repository URL]
-	B --> C[Fetch repository metadata]
-	C --> D[First LLM: select useful file paths]
-	D --> E[Read selected file contents]
-	E --> F[Second LLM: generate README]
-	F --> G[Review draft]
-	G -->|Needs changes| H[Send feedback]
-	H --> F
-	G -->|Approved| I[Copy README]
-	G -->|Approved| J[Choose Open PR]
-	J --> K[Create branch and pull request]
-```
-
-The frontend kicks things off with `POST /fetchrepo`. On the backend, that lists and filters the repo's file paths, then sends the shortlist to a first LLM pass (`judge_graph`) whose only job is picking out files worth reading configs, dependency manifests, entry points, that kind of thing. `storingdata` then reads the contents of those files, and a second LLM pass (`readme_graph`) turns them into the actual draft.
-
-The draft doesn't get committed anywhere yet  it pauses for review. `POST /review` either sends it back through the revision loop with your feedback or marks the session complete. Once you're happy, you can copy the Markdown directly or hit `POST /pullrequest` to have DocPilot open a branch and PR with it.
-
-## What it does
-
-- Grounds the README in the repo's actual config and dependency files, instead of guessing
-- Keeps what's useful from an existing README and rewrites the parts that don't hold up
-- Human-in-the-loop review — nothing ships without your sign-off, and you can iterate with plain feedback
-- Markdown preview alongside the raw source, so you can check both before approving
-- One click to copy the result, or open a pull request straight from the UI
-- Firebase auth up front, GitHub token for repo access
-
-## Architecture
-
-```mermaid
-flowchart LR
-    UI[React frontend] --> API[FastAPI backend]
-    API --> Judge[File selection graph]
-    Judge --> Readme[README generation graph]
-    Readme --> UI
-    API --> GitHub[GitHub API]
-    API --> Redis[Redis]
-```
-
-Backend lives in `backend/app`, frontend in `frontend/src`. Review sessions are held in memory via LangGraph's checkpointer for as long as the API process stays up — so a restart mid-review will lose an in-progress session, worth knowing if you're testing this locally.
-
-## Before you start
-
-You'll need:
-
-- Docker and Docker Compose
-- A Firebase project with authentication turned on
-- A Groq API key
-- A Firebase service-account key for the backend
-- A GitHub personal access token that can read the target repo, and create branches/PRs if you want to use that feature
-
-## Configuration
-
-Create `backend/app/.env`:
-
-```env
-GROQ_API=your_groq_api_key
-```
-
-Drop your Firebase service-account JSON at `serviceAccountKey.json` in the repo root — Compose mounts it into the backend container at `/app/app/serviceAccountKey.json`.
-
-The frontend defaults to `http://localhost:8081` for the API. If you're pointing it somewhere else, create `frontend/.env` before building:
-
-```env
-VITE_API_URL=http://localhost:8081
-```
-
-Keep API keys, Firebase credentials, and personal access tokens out of version control.
-
-## Running it with Docker Compose
+# Quick Start
 
 ```bash
+# Build and start all services (backend, frontend, Redis)
 docker compose up --build
 ```
 
-Frontend: [http://localhost:3000](http://localhost:3000)
-Backend: [http://localhost:8081](http://localhost:8081) (interactive docs at `/docs`)
+- Frontend UI: <http://localhost:3000>
+- Backend API (with OpenAPI docs): <http://localhost:8081/docs>
+
+When you’re done, stop the stack with:
 
 ```bash
 docker compose down
 ```
 
-Redis data persists in the `redis_data` Compose volume between runs.
+---
 
-## Running it locally without Docker
+# Tech Stack
+
+| Layer | Technology |
+|-------|------------|
+| **Backend** | FastAPI, Python 3.11, Uvicorn, LangGraph, LangChain, Groq, Redis, Firebase Admin |
+| **Frontend** | React 19, Vite, TypeScript, Tailwind CSS, Radix UI, Firebase SDK |
+| **Containerisation** | Docker, Docker Compose |
+| **Version Control** | GitHub (OAuth for auth, token for repo access) |
+
+---
+
+# Project Structure
+
+```
+.
+├─ backend/                     # FastAPI service
+│   ├─ app/
+│   │   ├─ Agent/               # LangGraph workflows (judge & README generation)
+│   │   ├─ gitfetch/            # GitHub interaction helpers
+│   │   ├─ core/                # Shared services (e.g., Redis client)
+│   │   └─ main.py              # API entry point
+│   ├─ Dockerfile
+│   └─ requirement.txt
+├─ frontend/                    # React UI
+│   ├─ src/                     # Application source code
+│   ├─ .env.example
+│   ├─ Dockerfile
+│   └─ package.json
+├─ docker-compose.yml           # Orchestrates backend, frontend, Redis
+└─ serviceAccountKey.json      # Firebase service‑account (mounted at runtime)
+```
+
+---
+
+# Configuration
+
+## Backend (`backend/app/.env`)
+
+```env
+GROQ_API=your_groq_api_key
+# Add any additional environment variables required by Firebase or your own extensions
+```
+
+The backend also expects a Firebase service‑account JSON file. Place it at the repository root as `serviceAccountKey.json`; Docker Compose mounts it into the container at `/app/app/serviceAccountKey.json` (read‑only).
+
+## Frontend (`frontend/.env`)
+
+Create a copy of `frontend/.env.example` and adjust the API URL if you are not using the default Docker ports:
+
+```env
+VITE_API_URL=http://localhost:8081
+VITE_FIREBASE_API_KEY=
+VITE_FIREBASE_AUTH_DOMAIN=
+VITE_FIREBASE_PROJECT_ID=
+VITE_FIREBASE_APP_ID=
+```
+
+---
+
+# Running the Project
+
+## With Docker Compose (recommended for production‑like testing)
+
+```bash
+# Build images and start containers
+docker compose up --build
+```
+
+The services are exposed as:
+- **Frontend** – `http://localhost:3000`
+- **Backend API** – `http://localhost:8081`
+- **Redis** – internal only (used for session state)
+
+To stop and clean up:
+
+```bash
+docker compose down
+```
+
+## Locally (development mode)
 
 ### Backend
 
@@ -104,80 +115,82 @@ pip install -r requirement.txt
 uvicorn app.main:app --reload --port 8081
 ```
 
-Needs `backend/app/.env` and the Firebase service-account file mentioned above.
+Make sure `backend/app/.env` and `serviceAccountKey.json` are present before starting.
 
 ### Frontend
 
 ```bash
 cd frontend
 npm ci
-npm run dev
+npm run dev   # Vite dev server (default http://localhost:5173)
 ```
 
-Vite serves this at [http://localhost:5173](http://localhost:5173) by default. Set `VITE_API_URL=http://localhost:8081` if your API isn't at its default address.
+If the dev server runs on a different port, update `VITE_API_URL` accordingly.
 
-Other useful commands:
+---
 
-```bash
-npm run build
-npm run lint
-```
+# Key Dependencies
 
-## API
+## Backend (`backend/requirement.txt`)
 
-Every endpoint expects a Firebase bearer token. Repository related endpoints also need an `X-GitHub-Token` header.
+- **fastapi** – API framework
+- **uvicorn** – ASGI server
+- **requests** – HTTP client
+- **python-dotenv** – .env loading
+- **PyGithub** – GitHub API wrapper
+- **langgraph** – Workflow orchestration
+- **langchain**, **langchain-groq** – LLM integration
+- **pydantic** – Data validation
+- **redis** – Session storage
+- **firebase-admin** – Firebase authentication
 
-| Method | Endpoint | What it does |
-| --- | --- | --- |
-| `GET` | `/` | Basic health check |
-| `POST` | `/fetchrepo` | Fetch a repo and generate the first README draft |
-| `POST` | `/review` | Approve the draft, or send it back with feedback |
-| `POST` | `/pullrequest` | Open a branch + PR with the README |
+## Frontend (`frontend/package.json`)
 
-Example body for `/fetchrepo`:
+- **react**, **react-dom** – UI library
+- **vite** – Build tool & dev server
+- **typescript** – Type safety
+- **tailwindcss**, **@tailwindcss/vite** – Styling
+- **firebase** – Auth & token handling
+- **radix-ui**, **lucide-react**, **react-markdown**, **remark-gfm** – UI components & markdown rendering
+- **eslint**, **prettier** (via ESLint plugins) – Linting
+
+---
+
+# Contributing
+
+Contributions are welcome! Typical areas where help is valuable:
+
+- Extending `repository_analyzer.py` to recognise additional build or config files.
+- Refining prompts used by the LangGraph workflows for better factual grounding.
+- Adding unit/integration tests for file selection, workflow transitions, and auth handling.
+- Improving error handling and UI feedback in the frontend.
+- Enhancing the GitHub PR creation flow while keeping credentials secure.
+
+**Guidelines**
+
+1. Fork the repository and create a feature branch.
+2. Keep changes focused and include a clear description of the problem and solution.
+3. Do **not** commit any secrets (Firebase keys, GitHub tokens, etc.).
+4. Update the documentation if you modify the public interface or required configuration.
+5. Submit a pull request; reviewers will provide feedback before merging.
+
+---
+
+# API Overview
+
+All endpoints require a Firebase bearer token. Repository‑related calls also need an `X-GitHub-Token` header.
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/` | Health check – returns a simple JSON message |
+| `POST` | `/fetchrepo` | Pulls a repo, runs the file‑selection graph, and returns the first README draft |
+| `POST` | `/review` | Sends feedback or marks the draft as approved; continues the revision loop |
+| `POST` | `/pullrequest` | Creates a new branch and opens a PR containing the final README |
+
+Typical request body for **/fetchrepo**:
 
 ```json
-{
-	"repo_url": "https://github.com/owner/repository"
-}
+{ "repo_url": "https://github.com/owner/repository" }
 ```
 
-The response comes back with `status`, `session_id`, `readme`, and `revision`. Hang on to `session_id` — you'll need it for `/review` while the draft is pending.
-
-## Contributing
-
-PRs welcome, especially anything that makes the generated docs more accurate, easier to review, or safer to run against a real repo.
-
-Good places to dig in:
-
-- Support more dependency/build file formats in `repository_analyzer.py`
-- Tighten the prompts, but keep generated claims grounded in what's actually in the repo
-- Tests around file selection, workflow transitions, API validation, and auth failures
-- Better error states and loading feedback on the frontend
-- Improvements to the GitHub branch/PR flow that don't leak credentials
-
-Before opening a PR:
-
-1. Work off a focused branch
-2. Keep the change small and explain the actual benefit, not just what changed
-3. Never log tokens, service-account contents, or generated data from private repos
-4. Update docs and example config if interfaces changed
-5. Describe the problem, your approach, and how you verified it in the PR description
-
-## Project layout
-
-```text
-backend/
-	app/
-		Agent/
-			readme_workflow.py       # Draft, review, and revision graph
-			repository_analyzer.py   # Selects documentation-relevant files
-		gitfetch/                  # Repository fetching and pull request helpers
-		core/                      # Shared backend services such as Redis
-		main.py                    # FastAPI application and API routes
-frontend/
-	src/
-		components/                # React UI and README review flow
-		config/api.ts              # API base URL and endpoint definitions
-docker-compose.yml             # Backend, frontend, and Redis services
-```
+Responses include `status`, `session_id`, `readme`, and `revision`. Keep the `session_id` for subsequent `/review` calls.
