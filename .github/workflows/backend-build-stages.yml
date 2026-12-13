@@ -3,7 +3,6 @@ name: Backend Build Stages
 
 on:
   workflow_call:
-  workflow_dispatch:
     
 
 
@@ -31,6 +30,7 @@ jobs:
       - name: Lint python code
         working-directory: backend
         run: |
+          python -m pip install --upgrade pip
           python -m pip install flake8
           flake8 app
 

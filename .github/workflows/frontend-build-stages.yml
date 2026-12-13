@@ -3,7 +3,6 @@ name: Frontend Build Stages
 
 on:
   workflow_call:
-  workflow_dispatch:
 
 
 jobs:
