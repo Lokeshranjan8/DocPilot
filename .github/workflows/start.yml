@@ -1,0 +1,15 @@
+name: Start Workflow
+
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    uses: ./.github/workflows/backend-build-stages.yml
+  frontend:
+    uses: ./.github/workflows/frontend-build-stages.yml
+  
