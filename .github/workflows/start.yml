@@ -15,4 +15,5 @@ jobs:
   docker:
     needs: [backend, frontend]
     uses: ./.github/workflows/docker-build.yml
+    secrets: inherit
   
