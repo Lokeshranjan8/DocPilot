@@ -14,5 +14,5 @@ jobs:
     uses: ./.github/workflows/frontend-build-stages.yml
   docker:
     depends-on: [backend, frontend]
-    uses: ./.github/workflows/docker-build-stages.yml
+    uses: ./.github/workflows/docker-build.yml
   
