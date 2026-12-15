@@ -79,6 +79,19 @@ Keep API keys, Firebase credentials, and personal access tokens out of version c
 
 ## Running it with Docker Compose
 
+For the automated setup, run the project script from the repository root:
+
+```bash
+./Build.sh
+```
+
+The script checks Docker, Docker Compose, environment files, configuration,
+required ports, Redis, and application health. It will create missing `.env`
+files from their `.env.example` files, but it will not replace existing `.env`
+files or install Docker for you.
+
+You can also run Docker Compose manually:
+
 ```bash
 docker compose up --build
 ```
